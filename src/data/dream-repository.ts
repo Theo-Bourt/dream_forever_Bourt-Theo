@@ -1,7 +1,7 @@
 // src/data/dream-repository.ts
 // Toutes les opérations sur les rêves : création, lecture, modification,
-// suppression et recherche. Les écrans n'écrivent jamais de SQL eux-mêmes.
-// Fichier fourni partiellement : les parties « À compléter » sont à écrire.
+// suppression et recherche (mots-clés, type, tonalité, tag).
+// Les écrans n'écrivent jamais de SQL eux-mêmes.
 
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
@@ -12,7 +12,9 @@ import type { Dream, DreamInput, DreamType, Tag, Tone } from '@/types/dream';
 /** Critères de recherche ; un critère absent n'est pas filtré. */
 export type DreamFilters = {
   query?: string; // mots-clés : cherchés dans le récit, les personnages et les tags
-  // À compléter : filtres par type de rêve, par tonalité et par tag.
+  type?: DreamType; // uniquement ce type de rêve
+  tone?: Tone; // uniquement cette tonalité
+  tagId?: string; // uniquement les rêves qui portent ce tag
 };
 
 /** Une ligne de la table `dreams`, avec ses tags agrégés en JSON. */
@@ -102,7 +104,20 @@ export async function searchDreams(db: SQLiteDatabase, filters: DreamFilters = {
     where.push('d.search_text LIKE ?');
     params.push(`%${word}%`);
   }
-  // À compléter : ajouter une condition par filtre (type, tonalité, tag).
+  if (filters.type) {
+    where.push('d.type = ?');
+    params.push(filters.type);
+  }
+  if (filters.tone) {
+    where.push('d.tone = ?');
+    params.push(filters.tone);
+  }
+  if (filters.tagId) {
+    // Sous-requête plutôt que « t.id = ? » : filtrer sur la jointure ne garderait
+    // que ce tag dans json_group_array, et les autres tags du rêve disparaîtraient.
+    where.push('d.id IN (SELECT dream_id FROM dream_tags WHERE tag_id = ?)');
+    params.push(filters.tagId);
+  }
 
   const sql = `${SELECT_DREAMS}
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
@@ -113,7 +128,19 @@ export async function searchDreams(db: SQLiteDatabase, filters: DreamFilters = {
   return rows.map(rowToDream);
 }
 
-// À compléter : listTags(db) — les tags utilisés par au moins un rêve, triés par libellé.
+/**
+ * Les tags utilisés par au moins un rêve, triés par libellé.
+ * La jointure avec dream_tags écarte les tags orphelins (rêves supprimés).
+ */
+export async function listTags(db: SQLiteDatabase): Promise<Tag[]> {
+  const tags = await db.getAllAsync<Tag>(
+    `SELECT DISTINCT t.id, t.label
+       FROM tags t
+       JOIN dream_tags dt ON dt.tag_id = t.id`,
+  );
+  // Tri en JavaScript : localeCompare range correctement les accents (« école » avec « e »).
+  return tags.sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+}
 
 export async function getDream(db: SQLiteDatabase, id: string): Promise<Dream | null> {
   const row = await db.getFirstAsync<DreamRow>(`${SELECT_DREAMS} WHERE d.id = ? GROUP BY d.id`, id);

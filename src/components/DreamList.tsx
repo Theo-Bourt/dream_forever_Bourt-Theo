@@ -32,6 +32,7 @@ export default function DreamList({ dreams, onPressDream, refreshing = false, on
       keyExtractor={(dream) => dream.id}
       refreshing={refreshing}
       onRefresh={onRefresh}
+      style={styles.list}
       contentContainerStyle={styles.content}
       ListEmptyComponent={
         <Text style={[styles.empty, { color: theme.textSecondary }]}>
@@ -57,6 +58,7 @@ export default function DreamList({ dreams, onPressDream, refreshing = false, on
 }
 
 const styles = StyleSheet.create({
+  list: { flex: 1 }, // prend la place restante sous les filtres, pour pouvoir défiler
   content: { padding: 16 },
   row: { padding: 12, borderRadius: 12, gap: 4 },
   title: { fontSize: 16, fontWeight: '500' },
