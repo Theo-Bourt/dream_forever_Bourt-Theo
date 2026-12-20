@@ -13,7 +13,7 @@ export default function NewDreamScreen() {
   const db = useSQLiteContext();
 
   return (
-    <Screen>
+    <Screen title="Nouveau rêve">
       <DreamForm
         onSubmit={async (input) => {
           await createDream(db, input);
