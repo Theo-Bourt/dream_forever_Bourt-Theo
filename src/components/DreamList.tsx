@@ -2,6 +2,7 @@
 // Liste des rêves avec FlatList, le composant de liste de React Native :
 // il n'affiche que les lignes visibles et gère le « tirer pour rafraîchir ».
 
+import type { ReactElement } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
@@ -15,6 +16,10 @@ type Props = {
   /** Optionnel : « tirer pour rafraîchir ». */
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** Optionnel : message affiché quand la liste est vide. */
+  emptyMessage?: string;
+  /** Optionnel : élément affiché avant la première ligne (il défile avec la liste). */
+  header?: ReactElement;
 };
 
 /** Résumé affiché sous le récit : « 2 déc. 2026 · Lucide · #vol #ville » */
@@ -23,7 +28,14 @@ function summary(dream: Dream): string {
   return `${formatDate(dream.dreamDate)} · ${DREAM_TYPE_LABELS[dream.type]} · ${tags}`;
 }
 
-export default function DreamList({ dreams, onPressDream, refreshing = false, onRefresh }: Props) {
+export default function DreamList({
+  dreams,
+  onPressDream,
+  refreshing = false,
+  onRefresh,
+  emptyMessage = 'Aucun rêve pour le moment.',
+  header,
+}: Props) {
   const theme = useTheme();
 
   return (
@@ -34,9 +46,11 @@ export default function DreamList({ dreams, onPressDream, refreshing = false, on
       onRefresh={onRefresh}
       style={styles.list}
       contentContainerStyle={styles.content}
+      ListHeaderComponent={header}
+      ListHeaderComponentStyle={styles.header}
       ListEmptyComponent={
         <Text style={[styles.empty, { color: theme.textSecondary }]}>
-          Aucun rêve pour le moment.
+          {emptyMessage}
         </Text>
       }
       renderItem={({ item }) => (
@@ -60,6 +74,7 @@ export default function DreamList({ dreams, onPressDream, refreshing = false, on
 const styles = StyleSheet.create({
   list: { flex: 1 }, // prend la place restante sous les filtres, pour pouvoir défiler
   content: { padding: 16 },
+  header: { marginBottom: 8 },
   row: { padding: 12, borderRadius: 12, gap: 4 },
   title: { fontSize: 16, fontWeight: '500' },
   summary: { fontSize: 13 },

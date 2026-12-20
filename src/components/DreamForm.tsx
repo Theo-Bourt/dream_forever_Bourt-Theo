@@ -14,7 +14,7 @@ import {
   TextInput,
   useNativeState,
 } from '@expo/ui';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
 import { DateField } from '@/components/DateField';
@@ -36,12 +36,15 @@ type Props = {
   submitLabel?: string;
   /** Appelé avec les données validées. Le formulaire attend la fin de l'enregistrement. */
   onSubmit: (input: DreamInput) => Promise<void>;
+  /** Optionnel : contenu affiché sous le formulaire, qui défile avec lui (ex. suppression). */
+  children?: ReactNode;
 };
 
 export default function DreamForm({
   initialValue = emptyDreamInput(),
   submitLabel = 'Enregistrer',
   onSubmit,
+  children,
 }: Props) {
   const theme = useTheme();
 
@@ -171,6 +174,8 @@ export default function DreamForm({
           />
         </Column>
       </Host>
+
+      {children}
     </ScrollView>
   );
 }
