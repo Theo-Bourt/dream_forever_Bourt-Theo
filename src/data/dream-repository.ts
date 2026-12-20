@@ -1,6 +1,6 @@
 // src/data/dream-repository.ts
 // Toutes les opérations sur les rêves : création, lecture, modification,
-// suppression et recherche (mots-clés, type, tonalité, tag).
+// suppression, recherche (mots-clés, type, tonalité, tag) et statistiques.
 // Les écrans n'écrivent jamais de SQL eux-mêmes.
 
 import { randomUUID } from 'expo-crypto';
@@ -31,6 +31,7 @@ type DreamRow = {
   updated_at: string;
 };
 
+/** Convertit une ligne SQL (colonnes en snake_case, listes en JSON) en objet Dream. */
 function rowToDream(row: DreamRow): Dream {
   return {
     id: row.id,
@@ -80,6 +81,10 @@ async function findOrCreateTags(db: SQLiteDatabase, labels: string[]): Promise<T
   return tags;
 }
 
+/**
+ * Remplace les tags d'un rêve : supprime ses anciennes liaisons puis crée les nouvelles.
+ * Toujours appelée dans la transaction de createDream ou d'updateDream.
+ */
 async function linkTags(db: SQLiteDatabase, dreamId: string, labels: string[]): Promise<void> {
   await db.runAsync('DELETE FROM dream_tags WHERE dream_id = ?', dreamId);
   for (const tag of await findOrCreateTags(db, labels)) {
@@ -142,11 +147,13 @@ export async function listTags(db: SQLiteDatabase): Promise<Tag[]> {
   return tags.sort((a, b) => a.label.localeCompare(b.label, 'fr'));
 }
 
+/** Lit un seul rêve avec ses tags ; renvoie null s'il n'existe pas (ou plus). */
 export async function getDream(db: SQLiteDatabase, id: string): Promise<Dream | null> {
   const row = await db.getFirstAsync<DreamRow>(`${SELECT_DREAMS} WHERE d.id = ? GROUP BY d.id`, id);
   return row ? rowToDream(row) : null;
 }
 
+/** Enregistre un nouveau rêve et ses tags, puis renvoie son identifiant. */
 export async function createDream(db: SQLiteDatabase, input: DreamInput): Promise<string> {
   const id = randomUUID();
   const now = new Date().toISOString();
@@ -223,5 +230,60 @@ export function dreamToInput(dream: Dream): DreamInput {
     clarity: dream.clarity,
     characters: dream.characters,
     tags: dream.tags.map((tag) => tag.label),
+  };
+}
+
+/** Chiffres affichés dans l'onglet Statistiques. */
+export type DreamStats = {
+  total: number;
+  averageClarity: number; // 0 si le journal est vide
+  byType: { type: DreamType; count: number }[];
+  byTone: { tone: Tone; count: number }[];
+  topTags: (Tag & { count: number })[];
+  byMonth: { month: string; total: number; lucid: number }[]; // month : « 2026-12 »
+};
+
+/**
+ * Calcule les statistiques du journal. Les comptages sont faits en SQL
+ * (COUNT + GROUP BY) : inutile de charger tous les rêves en mémoire.
+ * Un type ou une tonalité sans aucun rêve n'apparaît pas dans le résultat.
+ */
+export async function getStats(db: SQLiteDatabase): Promise<DreamStats> {
+  const summary = await db.getFirstAsync<{ total: number; averageClarity: number | null }>(
+    'SELECT COUNT(*) AS total, AVG(clarity) AS averageClarity FROM dreams',
+  );
+  const byType = await db.getAllAsync<{ type: DreamType; count: number }>(
+    'SELECT type, COUNT(*) AS count FROM dreams GROUP BY type',
+  );
+  const byTone = await db.getAllAsync<{ tone: Tone; count: number }>(
+    'SELECT tone, COUNT(*) AS count FROM dreams GROUP BY tone',
+  );
+  const topTags = await db.getAllAsync<Tag & { count: number }>(
+    `SELECT t.id, t.label, COUNT(*) AS count
+       FROM tags t
+       JOIN dream_tags dt ON dt.tag_id = t.id
+      GROUP BY t.id
+      ORDER BY count DESC, t.normalized
+      LIMIT 5`,
+  );
+  // Les 6 derniers mois qui contiennent au moins un rêve. La date est stockée en UTC :
+  // 'localtime' évite de classer un rêve noté la nuit du 1er dans le mois précédent.
+  const byMonth = await db.getAllAsync<{ month: string; total: number; lucid: number }>(
+    `SELECT strftime('%Y-%m', dream_date, 'localtime') AS month,
+            COUNT(*) AS total,
+            SUM(CASE WHEN type = 'lucide' THEN 1 ELSE 0 END) AS lucid
+       FROM dreams
+      GROUP BY month
+      ORDER BY month DESC
+      LIMIT 6`,
+  );
+
+  return {
+    total: summary?.total ?? 0,
+    averageClarity: summary?.averageClarity ?? 0,
+    byType,
+    byTone,
+    topTags,
+    byMonth: byMonth.reverse(), // du plus ancien au plus récent
   };
 }
